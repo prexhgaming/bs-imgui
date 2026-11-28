@@ -49,8 +49,14 @@ public class GmsCore {
 
     private static InstallResult installPackages(Set<String> list, int userId) {
         BlackBoxCore blackBoxCore = BlackBoxCore.get();
+        InstallResult firstFailure = null;
         for (String packageName : list) {
-            if (blackBoxCore.isInstalled(packageName, userId)) {
+            // Authoritative check. isInstalled() can fall back to the host
+            // PackageManager when the package service is throttled, and then
+            // every app on the phone - GMS included - looks already cloned, so
+            // the installation below was skipped and the guest was left with no
+            // Play Services at all.
+            if (blackBoxCore.isInstalledInSandbox(packageName, userId)) {
                 continue;
             }
             try {
@@ -61,10 +67,16 @@ public class GmsCore {
             }
             InstallResult installResult = blackBoxCore.installPackageAsUser(packageName, userId);
             if (!installResult.success) {
-                return installResult;
+                // Keep going. The sets are unordered, so GMS may be tried after
+                // an optional package (gsf.login, backuptransport, ...) that
+                // fails to clone; stopping here could leave the guest with no
+                // Play Services even though GMS itself would have installed.
+                if (firstFailure == null) {
+                    firstFailure = installResult;
+                }
             }
         }
-        return new InstallResult();
+        return firstFailure != null ? firstFailure : new InstallResult();
     }
 
     private static void uninstallPackages(Set<String> list, int userId) {
@@ -82,8 +94,19 @@ public class GmsCore {
 
         InstallResult installResult = installPackages(googleApps, userId);
         if (!installResult.success) {
-            uninstallGApps(userId);
+            // Deliberately NOT calling uninstallGApps() here. It used to wipe the
+            // whole Google stack when any single package failed, which is worse
+            // than a partial install: GMS may well have landed fine. The check
+            // below reports whether Play Services is actually usable.
             return installResult;
+        }
+
+        // installPackages() skips every package it cannot find on the host, so an
+        // "empty" success is possible. Verify the package that actually matters
+        // instead of reporting a clone that never happened.
+        if (!isInstalledGoogleService(userId)) {
+            return new InstallResult().installError(GMS_PKG,
+                    "GMS is not available to clone (not installed on the device?)");
         }
         return installResult;
     }
@@ -109,6 +132,6 @@ public class GmsCore {
     }
 
     public static boolean isInstalledGoogleService(int userId) {
-        return BlackBoxCore.get().isInstalled(GMS_PKG, userId);
+        return BlackBoxCore.get().isInstalledInSandbox(GMS_PKG, userId);
     }
 }

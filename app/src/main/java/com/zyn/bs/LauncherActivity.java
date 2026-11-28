@@ -171,14 +171,20 @@ public class LauncherActivity extends AppCompatActivity {
             }
 
             // 3. Google services, when this core supports them.
-            ensureGms();
+            boolean gmsReady = ensureGms();
 
             // 4. Ready: the button now launches straight away.
             setupRunning = false;
             state = State.READY;
+            final boolean gmsMissing = !gmsReady;
             ui.post(() -> {
                 if (alive()) {
-                    view.showReady();
+                    if (gmsMissing) {
+                        // Non-fatal: say so instead of pretending all is well.
+                        view.showReady(getString(R.string.hint_gms_missing));
+                    } else {
+                        view.showReady();
+                    }
                 }
             });
         }, "setup").start();
@@ -223,7 +229,9 @@ public class LauncherActivity extends AppCompatActivity {
      */
     private boolean ensureCloned() {
         try {
-            if (BlackBoxCore.get().isInstalled(TARGET_PACKAGE, USER_ID)) {
+            // Authoritative: the lenient isInstalled() falls back to the host
+            // PackageManager and would report every device app as cloned.
+            if (BlackBoxCore.get().isInstalledInSandbox(TARGET_PACKAGE, USER_ID)) {
                 Log.i(TAG, TARGET_PACKAGE + " already cloned");
                 return true;
             }
@@ -247,15 +255,15 @@ public class LauncherActivity extends AppCompatActivity {
      * they are not there yet. Never fatal: a game without GMS may still run,
      * and a failure here must not block the launch.
      */
-    private void ensureGms() {
+    private boolean ensureGms() {
         try {
             if (!BlackBoxCore.get().isSupportGms()) {
                 Log.i(TAG, "core does not support GMS");
-                return;
+                return true;
             }
             if (BlackBoxCore.get().isInstallGms(USER_ID)) {
-                Log.i(TAG, "GMS already installed in the sandbox");
-                return;
+                Log.i(TAG, "GMS already cloned in the sandbox");
+                return true;
             }
             ui.post(() -> {
                 if (alive()) {
@@ -263,14 +271,18 @@ public class LauncherActivity extends AppCompatActivity {
                 }
             });
             InstallResult result = BlackBoxCore.get().installGms(USER_ID);
-            if (result != null && result.success) {
-                Log.i(TAG, "GMS installed into the sandbox");
-            } else {
-                Log.w(TAG, "installGms failed: "
-                        + (result != null ? result.msg : "null result"));
+            // Trust the sandbox, not the result object: installGms used to report
+            // success while skipping every package it wrongly thought was cloned.
+            if (BlackBoxCore.get().isInstallGms(USER_ID)) {
+                Log.i(TAG, "GMS cloned into the sandbox");
+                return true;
             }
+            Log.w(TAG, "GMS still missing after install: "
+                    + (result != null ? result.msg : "null result"));
+            return false;
         } catch (Throwable t) {
             Log.w(TAG, "GMS setup failed", t);
+            return false;
         }
     }
 

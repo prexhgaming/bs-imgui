@@ -236,6 +236,18 @@ public final class LauncherView extends FrameLayout {
         setButtonEnabled(true);
     }
 
+    /**
+     * Ready, with a caveat worth showing instead of the usual tap hint (for
+     * example GMS could not be cloned into the sandbox). The launch action stays
+     * available: a game without Google services usually still runs.
+     */
+    public void showReady(String hint) {
+        showReady();
+        if (hint != null && hint.length() > 0) {
+            hintView.setText(hint);
+        }
+    }
+
     /** Game absent from the device: offer a Play Store install. */
     public void showNotInstalled(String label) {
         chip(R.string.status_not_installed, Theme.ERROR, Theme.ERROR_WASH);

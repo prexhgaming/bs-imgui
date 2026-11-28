@@ -1126,6 +1126,18 @@ public class BlackBoxCore extends ClientConfiguration {
         return getBPackageManager().isInstalled(packageName, userId);
     }
 
+    /**
+     * Authoritative "is this cloned in the sandbox" check.
+     *
+     * {@link #isInstalled(String, int)} can fall back to the host PackageManager
+     * when the package service is throttled, which answers "is it installed on
+     * the device" instead. Anything that decides whether to install a package
+     * (GMS, the target game) must use this instead.
+     */
+    public boolean isInstalledInSandbox(String packageName, int userId) {
+        return getBPackageManager().isInstalledInSandbox(packageName, userId);
+    }
+
     public void uninstallPackageAsUser(String packageName, int userId) {
         getBPackageManager().uninstallPackageAsUser(packageName, userId);
     }

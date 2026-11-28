@@ -633,6 +633,42 @@ public class BPackageManager extends BlackManager<IBPackageManagerService> {
         }
     }
 
+    /**
+     * Answers "is this package cloned into the SANDBOX", using the real package
+     * manager service and deliberately bypassing {@link #shouldUseFallbackMode()}.
+     *
+     * The lenient path above falls back to the host PackageManager, which answers
+     * a different question: "is this app installed on the device". That is fine
+     * for keeping a guest app limping along, but it is wrong for anything that
+     * decides whether to install something. Once the throttler had recorded two
+     * failures every package on the phone - GMS above all - reported as already
+     * cloned, so its installation was skipped and the guest was left without
+     * Play Services while the host said everything was fine.
+     */
+    public boolean isInstalledInSandbox(String packageName, int userId) {
+        try {
+            IBPackageManagerService service = getService();
+            if (service != null) {
+                return service.isInstalled(packageName, userId);
+            }
+        } catch (android.os.DeadObjectException e) {
+            clearServiceCache();
+            try {
+                IBPackageManagerService service = getService();
+                if (service != null) {
+                    return service.isInstalled(packageName, userId);
+                }
+            } catch (Exception retry) {
+                Log.e(TAG, "isInstalledInSandbox retry failed for " + packageName, retry);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "isInstalledInSandbox failed for " + packageName, e);
+        }
+        // No authoritative answer: report "not installed" so callers install
+        // instead of silently believing a sandbox entry exists.
+        return false;
+    }
+
     public List<InstalledPackage> getInstalledPackagesAsUser(int userId) {
         try {
             return getService().getInstalledPackagesAsUser(userId);

@@ -19,9 +19,17 @@
   abiFilters to the library.
 - Host entry points used: `top.niunaijun.blackbox.BlackBoxCore.get()` —
   `doAttachBaseContext(Context, ClientConfiguration)`, `doCreate()`,
-  `isInstalled(pkg, userId)`, `installPackageAsUser(pkg, userId)`, `launchApk(pkg, userId)`,
+  `isInstalled(pkg, userId)`, `isInstalledInSandbox(pkg, userId)`,
+  `installPackageAsUser(pkg, userId)`, `launchApk(pkg, userId)`,
   `isBlackProcess()`, and GMS: `isSupportGms()`, `isInstallGms(userId)`,
   `installGms(userId)` → `InstallResult`, `uninstallGms(userId)`.
+- **`isInstalled()` lies; use `isInstalledInSandbox()` for decisions.** `BPackageManager`
+  falls back to the *host* PackageManager once the transaction throttler has recorded two
+  failures, which answers "is this app on the device", not "is it cloned in the sandbox".
+  Every device app (GMS above all) then reads as already cloned, so its install is skipped.
+  `isInstalledInSandbox()` bypasses that fallback and asks the real service. Anything that
+  gates an install — the game clone, GMS — must use it. (This exact bug left GMS uninstalled
+  while the log said "GMS already installed in the sandbox".)
 - `ClientConfiguration` overrides: `getHostPackageName()` (abstract), `isHideRoot()`,
   `isEnableDaemonService()`, `isDisableFlagSecure()`, `requestInstallPackage(File, int)`.
   There is **no `isHideXposed()`** in this core — annotating one with `@Override` fails the build.
